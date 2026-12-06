@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Управление Чат-модератором</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px 16px 80px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--tg-theme-bg-color, #17212b);
+      color: var(--tg-theme-text-color, #ffffff);
+    }
+    .header {
+      background: var(--tg-theme-secondary-bg-color, #232e3c);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+      text-align: center;
+    }
+    .header h2 { margin: 0; font-size: 19px; }
+    .chat-card {
+      background: var(--tg-theme-secondary-bg-color, #232e3c);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .chat-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .chat-title { font-weight: 700; font-size: 16px; }
+    .badge-ok {
+      background: rgba(46, 204, 113, 0.18);
+      color: #2ecc71;
+      padding: 4px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-warn {
+      background: rgba(231, 76, 60, 0.2);
+      color: #ff6b6b;
+      padding: 4px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .toggle-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      font-size: 14px;
+      gap: 10px;
+    }
+    input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--tg-theme-button-color, #3390ec);
+      flex-shrink: 0;
+    }
+    .save-btn {
+      position: fixed;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      padding: 14px;
+      border: none;
+      border-radius: 14px;
+      background-color: var(--tg-theme-button-color, #3390ec);
+      color: var(--tg-theme-button-text-color, #ffffff);
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .empty { text-align: center; color: #8e9ba8; margin-top: 40px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h2>🛡 Подключённые чаты и модули</h2>
+  </div>
+  <div id="chatsContainer"></div>
+  <button class="save-btn" id="saveBtn" style="display:none;" onclick="saveSettings()">💾 Сохранить настройки</button>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("data");
+    const container = document.getElementById("chatsContainer");
+    let chats = [];
+
+    if (raw) {
+      try {
+        chats = JSON.parse(decodeURIComponent(escape(atob(raw))));
+        localStorage.setItem("mod_chats_cache", JSON.stringify(chats));
+      } catch (e) {}
+    } else {
+      try {
+        chats = JSON.parse(localStorage.getItem("mod_chats_cache") || "[]");
+      } catch (e) {}
+    }
+
+    if (chats.length === 0) {
+      container.innerHTML = '<div class="empty">Пока нет подключённых чатов.<br>Добавьте бота в любую группу и откройте панель через /start!</div>';
+    } else {
+      document.getElementById("saveBtn").style.display = "block";
+      chats.forEach((c, idx) => {
+        const card = document.createElement("div");
+        card.className = "chat-card";
+        const statusHtml = c.admin
+          ? '<span class="badge-ok">🟢 Администратор</span>'
+          : '<span class="badge-warn">⚠️ Бот не администратор</span>';
+
+        card.innerHTML = `
+          <div class="chat-top">
+            <div class="chat-title">${c.title}</div>
+            ${statusHtml}
+          </div>
+          <label class="toggle-row">
+            <span>🔗 Автоматически удалять ссылки</span>
+            <input type="checkbox" ${c.links ? "checked" : ""} onchange="chats[${idx}].links = this.checked">
+          </label>
+          <label class="toggle-row">
+            <span>🤬 Проверять никнейм (бан за мат)</span>
+            <input type="checkbox" ${c.nick ? "checked" : ""} onchange="chats[${idx}].nick = this.checked">
+          </label>
+          <label class="toggle-row">
+            <span>👑 Снимать админку с админов за мат</span>
+            <input type="checkbox" ${c.demote ? "checked" : ""} onchange="chats[${idx}].demote = this.checked">
+          </label>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function saveSettings() {
+      const payload = {};
+      chats.forEach(c => {
+        payload[c.id] = { links: !!c.links, nick: !!c.nick, demote: !!c.demote };
+      });
+      localStorage.setItem("mod_chats_cache", JSON.stringify(chats));
+      tg.sendData(JSON.stringify(payload));
+    }
+  </script>
+</body>
+</html>
